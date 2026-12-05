@@ -1,0 +1,6 @@
+{
+  "name": "MesinTrack — Pelaporan Trobel & Performa Mesin",
+  "description": "Sistem pelaporan trobel mesin real-time oleh operator, monitoring tindak lanjut teknisi, analisis performa mesin bulanan otomatis, dan pencatatan biaya perbaikan khusus manajemen.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

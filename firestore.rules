@@ -1,0 +1,475 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // Global Hardened Primitives
+    // =========================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'artdofar@gmail.com';
+    }
+
+    function isManagement() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manajemen'
+      );
+    }
+
+    function isTechnicianOrManagement() {
+      return isManagement() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teknisi'
+      );
+    }
+
+    function isValidMonthKey(val) {
+      return val is string && val.size() == 7 && val.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$');
+    }
+
+    // =========================================================
+    // Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // =========================================================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'department', 'shift', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'department', 'shift', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['operator', 'teknisi', 'manajemen'] &&
+        data.department is string && data.department.size() <= 80 &&
+        data.shift in ['Shift 1', 'Shift 2', 'Shift 3', 'Non-Shift'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateContact(data) {
+      return data.keys().hasAll(['email', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'updatedAt']) &&
+        data.email is string && data.email.size() <= 150 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMachine(data) {
+      return data.keys().hasAll([
+          'id', 'plantId', 'code', 'name', 'line', 'category', 'status',
+          'monthlyOperatingHours', 'pmIntervalDays', 'lastMaintenanceDate',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'plantId', 'code', 'name', 'line', 'category', 'status',
+          'monthlyOperatingHours', 'pmIntervalDays', 'lastMaintenanceDate',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id.size() <= 64 &&
+        data.plantId is string && data.plantId == 'PLANT-UTAMA' && data.plantId.size() <= 40 &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 32 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.line is string && data.line.size() >= 1 && data.line.size() <= 80 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.status in ['normal', 'trobel', 'perbaikan', 'maintenance'] &&
+        data.monthlyOperatingHours is number && data.monthlyOperatingHours >= 1 && data.monthlyOperatingHours <= 744 &&
+        data.pmIntervalDays is number && data.pmIntervalDays >= 1 && data.pmIntervalDays <= 365 &&
+        data.lastMaintenanceDate is string && data.lastMaintenanceDate.size() <= 20 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTroubleReport(data) {
+      return data.keys().hasAll([
+          'id', 'plantId', 'machineId', 'machineCode', 'machineName', 'line',
+          'title', 'description', 'category', 'severity', 'shift', 'status',
+          'reportedByUid', 'reportedByName', 'assignedTechUid', 'assignedTechName',
+          'rootCause', 'repairAction', 'replacedPartsNote',
+          'responseMinutes', 'downtimeMinutes', 'monthKey',
+          'occurredAtIso', 'respondedAtIso', 'resolvedAtIso',
+          'hasCostRecord', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'plantId', 'machineId', 'machineCode', 'machineName', 'line',
+          'title', 'description', 'category', 'severity', 'shift', 'status',
+          'reportedByUid', 'reportedByName', 'assignedTechUid', 'assignedTechName',
+          'rootCause', 'repairAction', 'replacedPartsNote',
+          'responseMinutes', 'downtimeMinutes', 'monthKey',
+          'occurredAtIso', 'respondedAtIso', 'resolvedAtIso',
+          'hasCostRecord', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id.size() <= 64 &&
+        data.plantId is string && data.plantId == 'PLANT-UTAMA' && data.plantId.size() <= 40 &&
+        isValidId(data.machineId) && data.machineId.size() <= 64 &&
+        data.machineCode is string && data.machineCode.size() >= 1 && data.machineCode.size() <= 32 &&
+        data.machineName is string && data.machineName.size() >= 1 && data.machineName.size() <= 120 &&
+        data.line is string && data.line.size() >= 1 && data.line.size() <= 80 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+        data.category in ['Mekanik', 'Elektrik', 'Pneumatik/Hidrolik', 'Sensor/PLC', 'Kualitas/Kalibrasi', 'Lainnya'] &&
+        data.severity in ['rendah', 'sedang', 'tinggi', 'kritis'] &&
+        data.shift in ['Shift 1', 'Shift 2', 'Shift 3'] &&
+        data.status in ['dilaporkan', 'ditangani', 'menunggu_part', 'selesai'] &&
+        isValidId(data.reportedByUid) &&
+        data.reportedByName is string && data.reportedByName.size() >= 1 && data.reportedByName.size() <= 100 &&
+        data.assignedTechUid is string && data.assignedTechUid.size() <= 128 &&
+        data.assignedTechName is string && data.assignedTechName.size() <= 100 &&
+        data.rootCause is string && data.rootCause.size() <= 600 &&
+        data.repairAction is string && data.repairAction.size() <= 1000 &&
+        data.replacedPartsNote is string && data.replacedPartsNote.size() <= 600 &&
+        data.responseMinutes is number && data.responseMinutes >= 0 && data.responseMinutes <= 100000 &&
+        data.downtimeMinutes is number && data.downtimeMinutes >= 0 && data.downtimeMinutes <= 100000 &&
+        isValidMonthKey(data.monthKey) &&
+        data.occurredAtIso is string && data.occurredAtIso.size() >= 10 && data.occurredAtIso.size() <= 32 &&
+        data.respondedAtIso is string && data.respondedAtIso.size() <= 32 &&
+        data.resolvedAtIso is string && data.resolvedAtIso.size() <= 32 &&
+        data.hasCostRecord is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRepairCost(data) {
+      return data.keys().hasAll([
+          'id', 'plantId', 'reportId', 'machineId', 'machineCode', 'machineName',
+          'monthKey', 'partsReplaced', 'partsQuantity', 'sparePartCost',
+          'technicianFee', 'externalVendorFee', 'totalCost', 'invoiceNumber',
+          'notes', 'recordedByUid', 'recordedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'plantId', 'reportId', 'machineId', 'machineCode', 'machineName',
+          'monthKey', 'partsReplaced', 'partsQuantity', 'sparePartCost',
+          'technicianFee', 'externalVendorFee', 'totalCost', 'invoiceNumber',
+          'notes', 'recordedByUid', 'recordedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id.size() <= 64 &&
+        data.plantId is string && data.plantId == 'PLANT-UTAMA' && data.plantId.size() <= 40 &&
+        isValidId(data.reportId) && data.reportId.size() <= 64 && data.reportId == data.id &&
+        isValidId(data.machineId) && data.machineId.size() <= 64 &&
+        data.machineCode is string && data.machineCode.size() >= 1 && data.machineCode.size() <= 32 &&
+        data.machineName is string && data.machineName.size() >= 1 && data.machineName.size() <= 120 &&
+        isValidMonthKey(data.monthKey) &&
+        data.partsReplaced is string && data.partsReplaced.size() <= 800 &&
+        data.partsQuantity is number && data.partsQuantity >= 0 && data.partsQuantity <= 10000 &&
+        data.sparePartCost is number && data.sparePartCost >= 0 && data.sparePartCost <= 10000000000 &&
+        data.technicianFee is number && data.technicianFee >= 0 && data.technicianFee <= 10000000000 &&
+        data.externalVendorFee is number && data.externalVendorFee >= 0 && data.externalVendorFee <= 10000000000 &&
+        data.totalCost is number && data.totalCost >= 0 && data.totalCost <= 30000000000 &&
+        data.totalCost == (data.sparePartCost + data.technicianFee + data.externalVendorFee) &&
+        data.invoiceNumber is string && data.invoiceNumber.size() <= 80 &&
+        data.notes is string && data.notes.size() <= 800 &&
+        isValidId(data.recordedByUid) &&
+        data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPreventiveSchedule(data) {
+      return data.keys().hasAll([
+          'id', 'plantId', 'machineId', 'machineCode', 'machineName',
+          'taskTitle', 'checklist', 'dueDateIso', 'status',
+          'completedByName', 'completedAtIso', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'plantId', 'machineId', 'machineCode', 'machineName',
+          'taskTitle', 'checklist', 'dueDateIso', 'status',
+          'completedByName', 'completedAtIso', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id.size() <= 64 &&
+        data.plantId is string && data.plantId == 'PLANT-UTAMA' && data.plantId.size() <= 40 &&
+        isValidId(data.machineId) && data.machineId.size() <= 64 &&
+        data.machineCode is string && data.machineCode.size() >= 1 && data.machineCode.size() <= 32 &&
+        data.machineName is string && data.machineName.size() >= 1 && data.machineName.size() <= 120 &&
+        data.taskTitle is string && data.taskTitle.size() >= 3 && data.taskTitle.size() <= 140 &&
+        data.checklist is string && data.checklist.size() <= 800 &&
+        data.dueDateIso is string && data.dueDateIso.size() >= 10 && data.dueDateIso.size() <= 20 &&
+        data.status in ['terjadwal', 'selesai'] &&
+        data.completedByName is string && data.completedByName.size() <= 100 &&
+        data.completedAtIso is string && data.completedAtIso.size() <= 32 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================
+    // Collection: /users/{userId} (No PII) & /private/{docId} (PII)
+    // =========================================================
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isManagement());
+      allow list: if isVerified() && (resource.data.uid == request.auth.uid || isManagement());
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isOwner(userId) && incoming().role == 'operator') ||
+          (isOwner(userId) && isBootstrappedAdmin() && incoming().role == 'manajemen') ||
+          isManagement()
+        );
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'shift', 'updatedAt'])) ||
+          (isManagement() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'department', 'shift', 'updatedAt']))
+        );
+
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isVerified() &&
+          isValidId(userId) &&
+          docId == 'contact' &&
+          (isOwner(userId) || isManagement()) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if false;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          docId == 'contact' &&
+          isValidPrivateContact(incoming()) &&
+          incoming().updatedAt == request.time &&
+          (isOwner(userId) || isManagement()) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          docId == 'contact' &&
+          isValidPrivateContact(incoming()) &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']) &&
+          (isOwner(userId) || isManagement()) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if false;
+      }
+    }
+
+    // =========================================================
+    // Collection: /machines/{machineId}
+    // =========================================================
+    match /machines/{machineId} {
+      allow get: if isVerified() && isValidId(machineId) && (resource == null || resource.data.plantId == 'PLANT-UTAMA');
+      allow list: if isVerified() && resource.data.plantId == 'PLANT-UTAMA';
+
+      allow create: if isVerified() &&
+        isValidId(machineId) &&
+        isValidMachine(incoming()) &&
+        incoming().id == machineId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isManagement();
+
+      allow update: if isVerified() &&
+        isValidId(machineId) &&
+        isValidMachine(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().plantId == existing().plantId &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isManagement() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'code', 'name', 'line', 'category', 'status',
+            'monthlyOperatingHours', 'pmIntervalDays', 'lastMaintenanceDate', 'updatedAt'
+          ])) ||
+          (isTechnicianOrManagement() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'lastMaintenanceDate', 'updatedAt'
+          ])) ||
+          (incoming().status == 'trobel' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isVerified() && isValidId(machineId) && isManagement();
+    }
+
+    // =========================================================
+    // Collection: /troubleReports/{reportId} (No Financial Fields)
+    // =========================================================
+    match /troubleReports/{reportId} {
+      allow get: if isVerified() && isValidId(reportId) && (resource == null || resource.data.plantId == 'PLANT-UTAMA');
+      allow list: if isVerified() && resource.data.plantId == 'PLANT-UTAMA';
+
+      allow create: if isVerified() &&
+        isValidId(reportId) &&
+        isValidTroubleReport(incoming()) &&
+        incoming().id == reportId &&
+        incoming().reportedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/machines/$(incoming().machineId)) &&
+        (
+          (incoming().status == 'dilaporkan' && incoming().assignedTechUid == '' && incoming().downtimeMinutes == 0 && incoming().hasCostRecord == false) ||
+          isManagement()
+        );
+
+      allow update: if isVerified() &&
+        isValidId(reportId) &&
+        isValidTroubleReport(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().plantId == existing().plantId &&
+        incoming().machineId == existing().machineId &&
+        incoming().reportedByUid == existing().reportedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Management override & cost flag sync
+          (isManagement() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'category', 'severity', 'shift', 'status',
+            'assignedTechUid', 'assignedTechName', 'rootCause', 'repairAction',
+            'replacedPartsNote', 'responseMinutes', 'downtimeMinutes',
+            'respondedAtIso', 'resolvedAtIso', 'hasCostRecord', 'updatedAt'
+          ])) ||
+          // Tier 2 (Terminal State Locked): Non-management cannot edit completed reports
+          (existing().status != 'selesai' && isTechnicianOrManagement() && (
+            // Action: Acknowledge & Start Repair
+            (
+              existing().status in ['dilaporkan', 'menunggu_part'] &&
+              incoming().status == 'ditangani' &&
+              incoming().assignedTechUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'assignedTechUid', 'assignedTechName',
+                'respondedAtIso', 'responseMinutes', 'updatedAt'
+              ])
+            ) ||
+            // Action: Mark Waiting for Spare Parts
+            (
+              existing().status == 'ditangani' &&
+              incoming().status == 'menunggu_part' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'repairAction', 'replacedPartsNote', 'updatedAt'
+              ])
+            ) ||
+            // Action: Complete Repair
+            (
+              existing().status in ['dilaporkan', 'ditangani', 'menunggu_part'] &&
+              incoming().status == 'selesai' &&
+              (incoming().assignedTechUid == request.auth.uid || (existing().assignedTechUid != '' && incoming().assignedTechUid == existing().assignedTechUid)) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'assignedTechUid', 'assignedTechName',
+                'respondedAtIso', 'responseMinutes', 'rootCause',
+                'repairAction', 'replacedPartsNote', 'resolvedAtIso',
+                'downtimeMinutes', 'updatedAt'
+              ])
+            )
+          ))
+        );
+
+      allow delete: if isVerified() && isValidId(reportId) && isManagement();
+    }
+
+    // =========================================================
+    // Collection: /repairCosts/{reportId} (CONFIDENTIAL — MANAGEMENT ONLY)
+    // =========================================================
+    match /repairCosts/{reportId} {
+      allow get: if isVerified() && isValidId(reportId) && isManagement() && (resource == null || resource.data.plantId == 'PLANT-UTAMA');
+      allow list: if isVerified() && resource.data.plantId == 'PLANT-UTAMA' && isManagement();
+
+      allow create: if isVerified() &&
+        isValidId(reportId) &&
+        isValidRepairCost(incoming()) &&
+        incoming().id == reportId &&
+        incoming().reportId == reportId &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isManagement() &&
+        exists(/databases/$(database)/documents/troubleReports/$(reportId));
+
+      allow update: if isVerified() &&
+        isValidId(reportId) &&
+        isValidRepairCost(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().plantId == existing().plantId &&
+        incoming().reportId == existing().reportId &&
+        incoming().machineId == existing().machineId &&
+        incoming().recordedByUid == existing().recordedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isManagement() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'partsReplaced', 'partsQuantity', 'sparePartCost', 'technicianFee',
+          'externalVendorFee', 'totalCost', 'invoiceNumber', 'notes',
+          'recordedByName', 'updatedAt'
+        ]);
+
+      allow delete: if isVerified() && isValidId(reportId) && isManagement();
+    }
+
+    // =========================================================
+    // Collection: /preventiveSchedules/{scheduleId}
+    // =========================================================
+    match /preventiveSchedules/{scheduleId} {
+      allow get: if isVerified() && isValidId(scheduleId) && (resource == null || resource.data.plantId == 'PLANT-UTAMA');
+      allow list: if isVerified() && resource.data.plantId == 'PLANT-UTAMA';
+
+      allow create: if isVerified() &&
+        isValidId(scheduleId) &&
+        isValidPreventiveSchedule(incoming()) &&
+        incoming().id == scheduleId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isManagement() &&
+        exists(/databases/$(database)/documents/machines/$(incoming().machineId));
+
+      allow update: if isVerified() &&
+        isValidId(scheduleId) &&
+        isValidPreventiveSchedule(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().plantId == existing().plantId &&
+        incoming().machineId == existing().machineId &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isManagement() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'taskTitle', 'checklist', 'dueDateIso', 'status',
+            'completedByName', 'completedAtIso', 'updatedAt'
+          ])) ||
+          (
+            existing().status == 'terjadwal' &&
+            incoming().status == 'selesai' &&
+            isTechnicianOrManagement() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'completedByName', 'completedAtIso', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerified() && isValidId(scheduleId) && isManagement();
+    }
+  }
+}

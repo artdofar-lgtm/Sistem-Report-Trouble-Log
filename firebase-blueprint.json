@@ -1,0 +1,542 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Operational user profile storing role and shift without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Full display name of the staff member."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["operator", "teknisi", "manajemen"],
+          "description": "Access level controlling visibility of operational vs management financial modules."
+        },
+        "department": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Production line or engineering department."
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["Shift 1", "Shift 2", "Shift 3", "Non-Shift"],
+          "description": "Assigned work shift."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "role", "department", "shift", "createdAt", "updatedAt"]
+    },
+    "UserPrivateContact": {
+      "title": "UserPrivateContact",
+      "description": "Isolated PII contact information readable only by the owner or management.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Verified email address of the user."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when private contact was updated."
+        }
+      },
+      "required": ["email", "updatedAt"]
+    },
+    "Machine": {
+      "title": "Machine",
+      "description": "Registered industrial machine asset on the production floor.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "line": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["normal", "trobel", "perbaikan", "maintenance"]
+        },
+        "monthlyOperatingHours": {
+          "type": "number",
+          "description": "Planned operating hours per month (1-744) for MTBF and Availability calculations."
+        },
+        "pmIntervalDays": {
+          "type": "number",
+          "description": "Preventive maintenance interval in days (1-365)."
+        },
+        "lastMaintenanceDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "plantId",
+        "code",
+        "name",
+        "line",
+        "category",
+        "status",
+        "monthlyOperatingHours",
+        "pmIntervalDays",
+        "lastMaintenanceDate",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TroubleReport": {
+      "title": "TroubleReport",
+      "description": "Machine breakdown or malfunction report logged by operators and resolved by technicians. Strictly excludes financial cost fields.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "machineId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "machineCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "machineName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "line": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Mekanik", "Elektrik", "Pneumatik/Hidrolik", "Sensor/PLC", "Kualitas/Kalibrasi", "Lainnya"]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["rendah", "sedang", "tinggi", "kritis"]
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["Shift 1", "Shift 2", "Shift 3"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["dilaporkan", "ditangani", "menunggu_part", "selesai"]
+        },
+        "reportedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "assignedTechUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedTechName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "rootCause": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "repairAction": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "replacedPartsNote": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "responseMinutes": {
+          "type": "number"
+        },
+        "downtimeMinutes": {
+          "type": "number"
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
+        },
+        "occurredAtIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 32
+        },
+        "respondedAtIso": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "resolvedAtIso": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "hasCostRecord": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "plantId",
+        "machineId",
+        "machineCode",
+        "machineName",
+        "line",
+        "title",
+        "description",
+        "category",
+        "severity",
+        "shift",
+        "status",
+        "reportedByUid",
+        "reportedByName",
+        "assignedTechUid",
+        "assignedTechName",
+        "rootCause",
+        "repairAction",
+        "replacedPartsNote",
+        "responseMinutes",
+        "downtimeMinutes",
+        "monthKey",
+        "occurredAtIso",
+        "respondedAtIso",
+        "resolvedAtIso",
+        "hasCostRecord",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RepairCost": {
+      "title": "RepairCost",
+      "description": "Confidential financial record of spare part replacements, part costs, and technician fees. Accessible strictly to management.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "machineId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "machineCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "machineName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
+        },
+        "partsReplaced": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "partsQuantity": {
+          "type": "number"
+        },
+        "sparePartCost": {
+          "type": "number"
+        },
+        "technicianFee": {
+          "type": "number"
+        },
+        "externalVendorFee": {
+          "type": "number"
+        },
+        "totalCost": {
+          "type": "number"
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "recordedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "plantId",
+        "reportId",
+        "machineId",
+        "machineCode",
+        "machineName",
+        "monthKey",
+        "partsReplaced",
+        "partsQuantity",
+        "sparePartCost",
+        "technicianFee",
+        "externalVendorFee",
+        "totalCost",
+        "invoiceNumber",
+        "notes",
+        "recordedByUid",
+        "recordedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PreventiveSchedule": {
+      "title": "PreventiveSchedule",
+      "description": "Preventive maintenance schedule per machine to prevent recurring breakdowns.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "machineId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "machineCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "machineName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "taskTitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "checklist": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "dueDateIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["terjadwal", "selesai"]
+        },
+        "completedByName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "completedAtIso": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "plantId",
+        "machineId",
+        "machineCode",
+        "machineName",
+        "taskTitle",
+        "checklist",
+        "dueDateIso",
+        "status",
+        "completedByName",
+        "completedAtIso",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Operational user profile without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateContact" },
+      "description": "Isolated PII contact document readable only by owner or management."
+    },
+    "/machines/{machineId}": {
+      "schema": { "$ref": "#/entities/Machine" },
+      "description": "Master registry of industrial production machines."
+    },
+    "/troubleReports/{reportId}": {
+      "schema": { "$ref": "#/entities/TroubleReport" },
+      "description": "Real-time machine trouble reports and technician follow-up workflow (no financial data)."
+    },
+    "/repairCosts/{reportId}": {
+      "schema": { "$ref": "#/entities/RepairCost" },
+      "description": "Confidential spare parts replacement and repair cost ledger strictly restricted to management."
+    },
+    "/preventiveSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/PreventiveSchedule" },
+      "description": "Scheduled preventive maintenance tasks per machine."
+    }
+  }
+}
