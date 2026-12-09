@@ -16,12 +16,14 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   BarChart3,
   Bell,
   Cog,
   DollarSign,
+  History,
   LogOut,
   Menu,
   Plus,
@@ -56,7 +58,10 @@ import { LoginScreen } from './components/LoginScreen';
 import { NotificationDashboard } from './components/NotificationDashboard';
 import { NewTroublePayload, TroubleReportModal } from './components/TroubleReportModal';
 import { RepairResolveModal, ResolveRepairData } from './components/RepairResolveModal';
+import { TroubleEditModal } from './components/TroubleEditModal';
+import { MachineEditModal } from './components/MachineEditModal';
 import { MonthlyPerformanceView } from './components/MonthlyPerformanceView';
+import { MachineHistoryView } from './components/MachineHistoryView';
 import { ManagementCostView, SaveRepairCostPayload } from './components/ManagementCostView';
 import {
   CreateMachinePayload,
@@ -95,6 +100,8 @@ export default function App() {
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [preselectedMachineId, setPreselectedMachineId] = useState<string | undefined>(undefined);
   const [resolvingReport, setResolvingReport] = useState<TroubleReport | null>(null);
+  const [editingReport, setEditingReport] = useState<TroubleReport | null>(null);
+  const [editingMachine, setEditingMachine] = useState<Machine | null>(null);
   const [pendingCostReportId, setPendingCostReportId] = useState<string | null>(null);
   const [liveBanner, setLiveBanner] = useState<LiveBanner | null>(null);
 
@@ -304,7 +311,7 @@ export default function App() {
 
   // Enforce navigation bounds when switching role / preview mode
   useEffect(() => {
-    if (effectiveRole === 'operator' && ['performance', 'costs', 'users'].includes(activeNav)) {
+    if (effectiveRole === 'operator' && ['performance', 'history', 'costs', 'users'].includes(activeNav)) {
       setActiveNav('dashboard');
     }
     if (effectiveRole === 'teknisi' && ['costs', 'users'].includes(activeNav)) {
@@ -342,8 +349,43 @@ export default function App() {
         status: 'trobel',
         updatedAt: serverTimestamp(),
       });
+      showBanner(`Laporan trobel ${payload.machineCode} berhasil dikirim.`, 'success');
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `troubleReports/${payload.id}`);
+    }
+  };
+
+  const handleUpdateTrouble = async (reportId: string, updatedData: Partial<TroubleReport>) => {
+    try {
+      await updateDoc(doc(db, 'troubleReports', reportId), {
+        ...updatedData,
+        updatedAt: serverTimestamp(),
+      });
+      showBanner('Laporan trobel berhasil diperbarui.', 'success');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `troubleReports/${reportId}`);
+    }
+  };
+
+  const handleDeleteTrouble = async (report: TroubleReport) => {
+    if (realRole !== 'manajemen') {
+      showBanner('Hanya Manajemen yang memiliki izin menghapus laporan trobel.', 'alert');
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, 'troubleReports', report.id));
+      const otherActive = reports.some(
+        (r) => r.machineId === report.machineId && r.id !== report.id && r.status !== 'selesai'
+      );
+      if (!otherActive) {
+        await updateDoc(doc(db, 'machines', report.machineId), {
+          status: 'normal',
+          updatedAt: serverTimestamp(),
+        });
+      }
+      showBanner(`Laporan trobel ${report.machineCode} berhasil dihapus.`, 'info');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `troubleReports/${report.id}`);
     }
   };
 
@@ -392,8 +434,16 @@ export default function App() {
         ? report.responseMinutes
         : getElapsedMinutesFromIso(report.occurredAtIso);
 
+    const existingCost = repairCosts.find((c) => c.reportId === report.id);
+    const shouldCreateCost = data.includeCostRecord && !existingCost && !report.hasCostRecord;
+    const shouldUpdateCost =
+      data.includeCostRecord && Boolean(existingCost) && realRole === 'manajemen';
+    const finalHasCostRecord = report.hasCostRecord || shouldCreateCost || shouldUpdateCost;
+
     try {
-      await updateDoc(doc(db, 'troubleReports', report.id), {
+      const batch = writeBatch(db);
+
+      batch.update(doc(db, 'troubleReports', report.id), {
         status: 'selesai',
         assignedTechUid: report.assignedTechUid || userProfile.uid,
         assignedTechName: report.assignedTechName || clampText(userProfile.displayName, 100),
@@ -404,20 +454,69 @@ export default function App() {
         replacedPartsNote: data.replacedPartsNote,
         resolvedAtIso: nowIso,
         downtimeMinutes: data.downtimeMinutes,
+        hasCostRecord: finalHasCostRecord,
         updatedAt: serverTimestamp(),
       });
+
+      const totalCost = data.sparePartCost + data.technicianFee + data.externalVendorFee;
+
+      if (shouldCreateCost) {
+        batch.set(doc(db, 'repairCosts', report.id), {
+          id: report.id,
+          plantId: PLANT_ID,
+          reportId: report.id,
+          machineId: report.machineId,
+          machineCode: clampText(report.machineCode, 32),
+          machineName: clampText(report.machineName, 120),
+          monthKey: report.monthKey,
+          partsReplaced: data.partsReplaced,
+          partsQuantity: data.partsQuantity,
+          sparePartCost: data.sparePartCost,
+          technicianFee: data.technicianFee,
+          externalVendorFee: data.externalVendorFee,
+          totalCost,
+          invoiceNumber: data.invoiceNumber,
+          notes: data.costNotes,
+          recordedByUid: userProfile.uid,
+          recordedByName: clampText(userProfile.displayName, 100),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else if (shouldUpdateCost) {
+        batch.update(doc(db, 'repairCosts', report.id), {
+          partsReplaced: data.partsReplaced,
+          partsQuantity: data.partsQuantity,
+          sparePartCost: data.sparePartCost,
+          technicianFee: data.technicianFee,
+          externalVendorFee: data.externalVendorFee,
+          totalCost,
+          invoiceNumber: data.invoiceNumber,
+          notes: data.costNotes,
+          recordedByName: clampText(userProfile.displayName, 100),
+          updatedAt: serverTimestamp(),
+        });
+      }
 
       const otherOpenForMachine = reports.some(
         (r) => r.machineId === report.machineId && r.id !== report.id && r.status !== 'selesai'
       );
       if (!otherOpenForMachine) {
-        await updateDoc(doc(db, 'machines', report.machineId), {
+        batch.update(doc(db, 'machines', report.machineId), {
           status: 'normal',
           updatedAt: serverTimestamp(),
         });
       }
+
+      await batch.commit();
+
+      showBanner(
+        data.includeCostRecord
+          ? `Perbaikan ${report.machineCode} selesai & data sparepart/biaya tersimpan ke History Servis.`
+          : `Perbaikan ${report.machineCode} berhasil diselesaikan dan masuk ke History Servis.`,
+        'success'
+      );
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `troubleReports/${report.id}`);
+      handleFirestoreError(err, OperationType.WRITE, `troubleReports/${report.id}`);
     }
   };
 
@@ -478,6 +577,18 @@ export default function App() {
       showBanner(`Mesin ${payload.code} berhasil ditambahkan ke Master Data.`, 'success');
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `machines/${payload.id}`);
+    }
+  };
+
+  const handleUpdateMachine = async (machineId: string, updatedData: Partial<Machine>) => {
+    try {
+      await updateDoc(doc(db, 'machines', machineId), {
+        ...updatedData,
+        updatedAt: serverTimestamp(),
+      });
+      showBanner('Data mesin berhasil diperbarui.', 'success');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `machines/${machineId}`);
     }
   };
 
@@ -545,6 +656,7 @@ export default function App() {
         shift,
         updatedAt: serverTimestamp(),
       });
+      showBanner(`Hak akses ${targetUser.displayName} diperbarui.`, 'success');
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${targetUser.uid}`);
     }
@@ -598,6 +710,11 @@ export default function App() {
         id: 'performance',
         label: 'Performa Bulanan',
         icon: BarChart3,
+      });
+      items.push({
+        id: 'history',
+        label: 'History Servis Mesin',
+        icon: History,
       });
     }
 
@@ -882,9 +999,12 @@ export default function App() {
               machines={machines}
               effectiveRole={effectiveRole}
               realRole={realRole}
+              currentUserUid={userProfile.uid}
               loading={dataLoading}
               seeding={seeding}
               onOpenReportModal={openReportModalFor}
+              onEditReport={(r) => setEditingReport(r)}
+              onDeleteReport={handleDeleteTrouble}
               onClaimTrouble={handleClaimTrouble}
               onMarkWaitingPart={handleMarkWaitingPart}
               onOpenResolveModal={(r) => setResolvingReport(r)}
@@ -899,6 +1019,24 @@ export default function App() {
           {activeNav === 'performance' &&
             (effectiveRole === 'teknisi' || effectiveRole === 'manajemen') && (
               <MonthlyPerformanceView reports={reports} machines={machines} />
+            )}
+
+          {activeNav === 'history' &&
+            (effectiveRole === 'teknisi' || effectiveRole === 'manajemen') && (
+              <MachineHistoryView
+                machines={machines}
+                reports={reports}
+                repairCosts={repairCosts}
+                schedules={schedules}
+                effectiveRole={effectiveRole}
+                realRole={realRole}
+                onEditReport={(r) => setEditingReport(r)}
+                onQuickReport={openReportModalFor}
+                onNavigateToCosts={(reportId) => {
+                  setPendingCostReportId(reportId);
+                  setActiveNav('costs');
+                }}
+              />
             )}
 
           {activeNav === 'costs' &&
@@ -923,6 +1061,7 @@ export default function App() {
               realRole={realRole}
               userProfile={userProfile}
               onCreateMachine={handleCreateMachine}
+              onEditMachine={(m) => setEditingMachine(m)}
               onDeleteMachine={handleDeleteMachine}
               onCreatePm={handleCreatePm}
               onCompletePm={handleCompletePm}
@@ -960,6 +1099,20 @@ export default function App() {
         report={resolvingReport}
         onClose={() => setResolvingReport(null)}
         onConfirmResolve={handleResolveTrouble}
+      />
+
+      <TroubleEditModal
+        report={editingReport}
+        effectiveRole={effectiveRole}
+        realRole={realRole}
+        onClose={() => setEditingReport(null)}
+        onUpdate={handleUpdateTrouble}
+      />
+
+      <MachineEditModal
+        machine={editingMachine}
+        onClose={() => setEditingMachine(null)}
+        onUpdate={handleUpdateMachine}
       />
     </div>
   );

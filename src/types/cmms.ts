@@ -19,6 +19,7 @@ export type NavSection =
   | 'dashboard'
   | 'reports'
   | 'performance'
+  | 'history'
   | 'costs'
   | 'machines'
   | 'users';

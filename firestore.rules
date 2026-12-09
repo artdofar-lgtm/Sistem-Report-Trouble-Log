@@ -353,37 +353,56 @@ service cloud.firestore {
             'respondedAtIso', 'resolvedAtIso', 'hasCostRecord', 'updatedAt'
           ])) ||
           // Tier 2 (Terminal State Locked): Non-management cannot edit completed reports
-          (existing().status != 'selesai' && isTechnicianOrManagement() && (
-            // Action: Acknowledge & Start Repair
+          (existing().status != 'selesai' && (
+            // Action: Operator edits own newly-reported ticket before technician picks it up
             (
-              existing().status in ['dilaporkan', 'menunggu_part'] &&
-              incoming().status == 'ditangani' &&
-              incoming().assignedTechUid == request.auth.uid &&
+              existing().status == 'dilaporkan' &&
+              existing().reportedByUid == request.auth.uid &&
+              incoming().status == 'dilaporkan' &&
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'status', 'assignedTechUid', 'assignedTechName',
-                'respondedAtIso', 'responseMinutes', 'updatedAt'
+                'title', 'description', 'category', 'severity', 'shift', 'updatedAt'
               ])
             ) ||
-            // Action: Mark Waiting for Spare Parts
-            (
-              existing().status == 'ditangani' &&
-              incoming().status == 'menunggu_part' &&
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'status', 'repairAction', 'replacedPartsNote', 'updatedAt'
-              ])
-            ) ||
-            // Action: Complete Repair
-            (
-              existing().status in ['dilaporkan', 'ditangani', 'menunggu_part'] &&
-              incoming().status == 'selesai' &&
-              (incoming().assignedTechUid == request.auth.uid || (existing().assignedTechUid != '' && incoming().assignedTechUid == existing().assignedTechUid)) &&
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'status', 'assignedTechUid', 'assignedTechName',
-                'respondedAtIso', 'responseMinutes', 'rootCause',
-                'repairAction', 'replacedPartsNote', 'resolvedAtIso',
-                'downtimeMinutes', 'updatedAt'
-              ])
-            )
+            (isTechnicianOrManagement() && (
+              // Action: Technician edits active report details/notes
+              (
+                incoming().status in ['dilaporkan', 'ditangani', 'menunggu_part'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'title', 'description', 'category', 'severity', 'shift', 'status',
+                  'rootCause', 'repairAction', 'replacedPartsNote', 'updatedAt'
+                ])
+              ) ||
+              // Action: Acknowledge & Start Repair
+              (
+                existing().status in ['dilaporkan', 'menunggu_part'] &&
+                incoming().status == 'ditangani' &&
+                incoming().assignedTechUid == request.auth.uid &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'assignedTechUid', 'assignedTechName',
+                  'respondedAtIso', 'responseMinutes', 'updatedAt'
+                ])
+              ) ||
+              // Action: Mark Waiting for Spare Parts
+              (
+                existing().status == 'ditangani' &&
+                incoming().status == 'menunggu_part' &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'repairAction', 'replacedPartsNote', 'updatedAt'
+                ])
+              ) ||
+              // Action: Complete Repair (with optional atomic cost submission flag)
+              (
+                existing().status in ['dilaporkan', 'ditangani', 'menunggu_part'] &&
+                incoming().status == 'selesai' &&
+                (incoming().assignedTechUid == request.auth.uid || (existing().assignedTechUid != '' && incoming().assignedTechUid == existing().assignedTechUid)) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'assignedTechUid', 'assignedTechName',
+                  'respondedAtIso', 'responseMinutes', 'rootCause',
+                  'repairAction', 'replacedPartsNote', 'resolvedAtIso',
+                  'downtimeMinutes', 'hasCostRecord', 'updatedAt'
+                ])
+              )
+            ))
           ))
         );
 
@@ -391,7 +410,8 @@ service cloud.firestore {
     }
 
     // =========================================================
-    // Collection: /repairCosts/{reportId} (CONFIDENTIAL — MANAGEMENT ONLY)
+    // Collection: /repairCosts/{reportId} (CONFIDENTIAL READ — MANAGEMENT ONLY;
+    // TECHNICIANS MAY SUBMIT INITIAL COST UPON RESOLVING A REPAIR)
     // =========================================================
     match /repairCosts/{reportId} {
       allow get: if isVerified() && isValidId(reportId) && isManagement() && (resource == null || resource.data.plantId == 'PLANT-UTAMA');
@@ -405,7 +425,7 @@ service cloud.firestore {
         incoming().recordedByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        isManagement() &&
+        isTechnicianOrManagement() &&
         exists(/databases/$(database)/documents/troubleReports/$(reportId));
 
       allow update: if isVerified() &&

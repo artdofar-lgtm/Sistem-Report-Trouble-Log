@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, Plus, Trash2, X } from 'lucide-react';
+import { Calendar, CheckCircle2, Edit, Plus, Trash2, X } from 'lucide-react';
 import {
   clampText,
   generateSafeId,
@@ -49,6 +49,7 @@ interface MachinesAndPmViewProps {
   realRole: UserRole;
   userProfile: UserProfile;
   onCreateMachine: (payload: CreateMachinePayload) => Promise<void>;
+  onEditMachine: (machine: Machine) => void;
   onDeleteMachine: (machine: Machine) => Promise<void>;
   onCreatePm: (payload: CreatePmPayload) => Promise<void>;
   onCompletePm: (schedule: PreventiveSchedule) => Promise<void>;
@@ -63,6 +64,7 @@ export function MachinesAndPmView({
   realRole,
   userProfile,
   onCreateMachine,
+  onEditMachine,
   onDeleteMachine,
   onCreatePm,
   onCompletePm,
@@ -305,14 +307,25 @@ export function MachinesAndPmView({
                             Lapor Trobel
                           </button>
                           {isManager && (
-                            <button
-                              type="button"
-                              onClick={() => onDeleteMachine(m)}
-                              className="p-1.5 text-slate-400 hover:text-red-700 rounded hover:bg-red-50 cursor-pointer"
-                              aria-label={`Hapus mesin ${m.code}`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onEditMachine(m)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer"
+                                aria-label={`Edit mesin ${m.code}`}
+                              >
+                                <Edit className="w-3.5 h-3.5" />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteMachine(m)}
+                                className="p-1.5 text-slate-400 hover:text-red-700 border border-slate-200 rounded hover:bg-red-50 cursor-pointer"
+                                aria-label={`Hapus mesin ${m.code}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>

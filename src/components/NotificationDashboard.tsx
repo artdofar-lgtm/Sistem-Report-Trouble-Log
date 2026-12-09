@@ -4,8 +4,10 @@ import {
   CheckCircle2,
   Clock,
   Database,
+  Edit,
   Plus,
   Search,
+  Trash2,
   Wrench,
   X,
 } from 'lucide-react';
@@ -30,9 +32,12 @@ interface NotificationDashboardProps {
   machines: Machine[];
   effectiveRole: UserRole;
   realRole: UserRole;
+  currentUserUid: string;
   loading: boolean;
   seeding: boolean;
   onOpenReportModal: (machineId?: string) => void;
+  onEditReport: (report: TroubleReport) => void;
+  onDeleteReport?: (report: TroubleReport) => Promise<void>;
   onClaimTrouble: (report: TroubleReport) => Promise<void>;
   onMarkWaitingPart: (report: TroubleReport) => Promise<void>;
   onOpenResolveModal: (report: TroubleReport) => void;
@@ -47,9 +52,12 @@ export function NotificationDashboard({
   machines,
   effectiveRole,
   realRole,
+  currentUserUid,
   loading,
   seeding,
   onOpenReportModal,
+  onEditReport,
+  onDeleteReport,
   onClaimTrouble,
   onMarkWaitingPart,
   onOpenResolveModal,
@@ -69,6 +77,11 @@ export function NotificationDashboard({
   }, []);
 
   const canHandleRepairs = effectiveRole === 'teknisi' || effectiveRole === 'manajemen';
+  const isManager = effectiveRole === 'manajemen' && realRole === 'manajemen';
+  const canEditReport = (r: TroubleReport) =>
+    isManager ||
+    (effectiveRole === 'teknisi' && r.status !== 'selesai') ||
+    (r.status === 'dilaporkan' && r.reportedByUid === currentUserUid);
   const currentMonth = getCurrentMonthKey();
 
   const stats = useMemo(() => {
@@ -391,7 +404,7 @@ export function NotificationDashboard({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => setSelectedReportId(report.id)}
@@ -399,6 +412,28 @@ export function NotificationDashboard({
                         >
                           Lihat Detail
                         </button>
+
+                        {canEditReport(report) && (
+                          <button
+                            type="button"
+                            onClick={() => onEditReport(report)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+                        )}
+
+                        {isManager && onDeleteReport && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteReport(report)}
+                            className="p-1.5 text-slate-400 hover:text-red-700 border border-slate-200 rounded-md hover:bg-red-50 transition-colors cursor-pointer"
+                            aria-label="Hapus laporan"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
 
                         {canHandleRepairs &&
                           (report.status === 'dilaporkan' || report.status === 'menunggu_part') && (
@@ -409,28 +444,33 @@ export function NotificationDashboard({
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 rounded-md hover:bg-blue-800 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <Wrench className="w-3.5 h-3.5" />
-                              {actionBusyId === report.id ? 'Memproses...' : 'Tindak Lanjuti'}
+                              {actionBusyId === report.id
+                                ? 'Memproses...'
+                                : report.status === 'menunggu_part'
+                                ? 'Lanjutkan'
+                                : 'Proses Perbaikan'}
                             </button>
                           )}
 
                         {canHandleRepairs && report.status === 'ditangani' && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={actionBusyId === report.id}
-                              onClick={() => handleWaitingPart(report)}
-                              className="px-3 py-1.5 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-300 rounded-md hover:bg-amber-100 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-                            >
-                              Tunggu Part
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onOpenResolveModal(report)}
-                              className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-md hover:bg-emerald-700 transition-colors whitespace-nowrap cursor-pointer"
-                            >
-                              Selesaikan
-                            </button>
-                          </>
+                          <button
+                            type="button"
+                            disabled={actionBusyId === report.id}
+                            onClick={() => handleWaitingPart(report)}
+                            className="px-3 py-1.5 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-300 rounded-md hover:bg-amber-100 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            Tunggu Part
+                          </button>
+                        )}
+
+                        {canHandleRepairs && report.status !== 'selesai' && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenResolveModal(report)}
+                            className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-md hover:bg-emerald-700 transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            Selesai &amp; Input Biaya
+                          </button>
                         )}
 
                         {effectiveRole === 'manajemen' &&
@@ -638,39 +678,57 @@ export function NotificationDashboard({
               )}
             </div>
 
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
-              {canHandleRepairs &&
-                (selectedReport.status === 'dilaporkan' ||
-                  selectedReport.status === 'menunggu_part') && (
-                  <button
-                    type="button"
-                    disabled={actionBusyId === selectedReport.id}
-                    onClick={() => handleClaim(selectedReport)}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-md hover:bg-blue-800 transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    Tindak Lanjuti Sekarang
-                  </button>
-                )}
-              {canHandleRepairs && selectedReport.status !== 'selesai' && (
+            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+              {canEditReport(selectedReport) ? (
                 <button
                   type="button"
                   onClick={() => {
                     const target = selectedReport;
                     setSelectedReportId(null);
-                    onOpenResolveModal(target);
+                    onEditReport(target);
                   }}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-md hover:bg-emerald-700 transition-colors whitespace-nowrap cursor-pointer"
+                  className="px-3 py-2 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  Selesaikan Perbaikan
+                  Edit Laporan
                 </button>
+              ) : (
+                <span />
               )}
-              <button
-                type="button"
-                onClick={() => setSelectedReportId(null)}
-                className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                Tutup
-              </button>
+
+              <div className="flex items-center gap-2">
+                {canHandleRepairs &&
+                  (selectedReport.status === 'dilaporkan' ||
+                    selectedReport.status === 'menunggu_part') && (
+                    <button
+                      type="button"
+                      disabled={actionBusyId === selectedReport.id}
+                      onClick={() => handleClaim(selectedReport)}
+                      className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-md hover:bg-blue-800 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      Proses Perbaikan
+                    </button>
+                  )}
+                {canHandleRepairs && selectedReport.status !== 'selesai' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedReport;
+                      setSelectedReportId(null);
+                      onOpenResolveModal(target);
+                    }}
+                    className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-md hover:bg-emerald-700 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    Selesai &amp; Input Biaya
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedReportId(null)}
+                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </div>
             </div>
           </div>
         </div>

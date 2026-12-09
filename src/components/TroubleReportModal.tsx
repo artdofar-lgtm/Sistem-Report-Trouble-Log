@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   clampText,
@@ -69,6 +69,13 @@ export function TroubleReportModal({
   );
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setMachineId(preselectedMachineId || machines[0]?.id || '');
+      setErrorMsg(null);
+    }
+  }, [isOpen, preselectedMachineId, machines]);
 
   if (!isOpen) return null;
 
